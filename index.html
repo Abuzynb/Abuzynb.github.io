@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الآلة الحاسبة</title>
+<style>
+:root{--bg:#dfe7e4;--body:#f7faf9;--key:#e8efed;--ink:#14302b;--op:#0f766e;--eq:#e9a23b;--screen:#c9ddcf}
+[data-theme=dark]{--bg:#0d1716;--body:#162422;--key:#213432;--ink:#e6f2ef;--op:#5eead4;--eq:#e9a23b;--screen:#0f2b25}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;padding:12px}
+main{width:100%;max-width:380px;background:var(--body);padding:16px;border-radius:24px}
+.top{display:flex;gap:8px;margin-bottom:12px}
+.top button{flex:1;font-size:.85rem;padding:9px 4px}
+.screen{direction:ltr;background:var(--screen);border-radius:14px;padding:12px;margin-bottom:12px;text-align:right}
+#expr{min-height:1.5em;font-size:1.1rem;overflow-x:auto;white-space:nowrap}
+#out{min-height:1.3em;font-size:2.4rem;font-weight:600;overflow-x:auto;white-space:nowrap}
+.pad{direction:ltr;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#sci{margin-bottom:8px;display:none}
+.scientific #sci{display:grid}
+button{font:inherit;font-size:1.25rem;border:0;border-radius:12px;padding:14px 0;background:var(--key);color:var(--ink);cursor:pointer}
+#sci button{font-size:1rem;padding:10px 0;color:var(--op)}
+button.op{color:var(--op);font-weight:700}
+button.eq{background:var(--eq);color:#14302b}
+button:active{filter:brightness(.88)}
+button:focus-visible{outline:3px solid var(--op)}
+main{animation:enter .6s ease both}
+@keyframes enter{from{opacity:0;transform:translateY(30px) scale(.95)}}
+body,main,.screen,button{transition:background-color .35s,color .35s,transform .12s,filter .12s}
+button:active{transform:scale(.9)}
+.scientific #sci{animation:open .35s ease}
+@keyframes open{from{opacity:0;transform:translateY(-12px)}}
+#out.pop{animation:pop .35s ease}
+@keyframes pop{50%{transform:scale(1.08);color:var(--op)}}
+footer{text-align:center;margin-top:14px;font-size:.85rem;opacity:.75}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="calc">
+  <div class="top">
+    <button id="mode">علمية</button>
+    <button id="theme">ليلي</button>
+    <button id="share">نسخ الرابط</button>
+  </div>
+  <div class="screen" aria-live="polite"><div id="expr"></div><div id="out">0</div></div>
+  <div class="pad" id="sci"></div>
+  <div class="pad" id="basic"></div>
+  <footer>© 2026 جميع الحقوق محفوظة، زياد أحمد</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let e='', done=false;
+
+function add(pad,list){
+  list.split(' ').forEach(k=>{
+    const b=document.createElement('button');
+    b.textContent=k;
+    if('÷×−+%'.includes(k)) b.className='op';
+    if(k==='=') b.className='eq';
+    b.onclick=()=>press(k);
+    $(pad).appendChild(b);
+  });
+}
+add('sci','sin cos tan √ ln log x² ^ π e ( )');
+add('basic','C ⌫ % ÷ 7 8 9 × 4 5 6 − 1 2 3 + ± 0 . =');
+
+// محلل رياضي آمن بدون eval (الزوايا بالدرجات)
+function calc(s){
+  const t=s.match(/\d+\.?\d*(e[+-]\d+)?|\.\d+|sin|cos|tan|ln|log|√|[-+−×÷^%()²πe]/g)||[];
+  if(t.join('')!==s) throw 0;
+  let i=0;
+  const sum=()=>{let v=term();while(t[i]==='+'||t[i]==='−'||t[i]==='-'){const o=t[i++],r=term();v=o==='+'?v+r:v-r}return v};
+  const term=()=>{let v=unary();for(;;){const k=t[i];
+    if(k==='×'){i++;v*=unary()}else if(k==='÷'){i++;v/=unary()}
+    else if(k && !'+−-)^²%'.includes(k)) v*=unary();
+    else return v}};
+  const unary=()=>{if(t[i]==='−'||t[i]==='-'){i++;return -unary()}return power()};
+  const power=()=>{let v=atom();while(t[i]==='²'||t[i]==='%'){v=t[i++]==='²'?v*v:v/100}
+    if(t[i]==='^'){i++;v=v**unary()}return v};
+  const atom=()=>{const k=t[i++], d=Math.PI/180;
+    if(k==='('){const v=sum();if(t[i]===')')i++;return v}
+    if(k==='π')return Math.PI;
+    if(k==='e')return Math.E;
+    const f={sin:x=>Math.sin(x*d),cos:x=>Math.cos(x*d),tan:x=>Math.tan(x*d),ln:Math.log,log:Math.log10,'√':Math.sqrt}[k];
+    if(f)return f(atom());
+    const n=Number(k);if(Number.isNaN(n))throw 0;return n};
+  const v=sum();
+  if(i<t.length||!Number.isFinite(v))throw 0;
+  return parseFloat(v.toPrecision(12));
+}
+
+function show(){
+  $('expr').textContent=e;
+  try{$('out').textContent=e?calc(e):0}catch{$('out').textContent=''}
+}
+function press(k){
+  if(done && /^[\d.πe(√]$|^(sin|cos|tan|ln|log)$/.test(k)) e='';
+  done=false;
+  if(k==='C') e='';
+  else if(k==='⌫') e=e.replace(/(sin\(|cos\(|tan\(|ln\(|log\(|.)$/,'');
+  else if(k==='=') {
+    try{const r=calc(e);$('expr').textContent=e+' =';$('out').textContent=r;e=r<0?'−('+(-r)+')':String(r);done=true;const o=$('out');o.classList.remove('pop');void o.offsetWidth;o.classList.add('pop')}
+    catch{$('out').textContent='خطأ بالمعادلة'}
+    return;
+  }
+  else if(k==='±') e=/^−\([^()]*\)$/.test(e)?e.slice(2,-1):e?'−('+e+')':'−';
+  else if(k==='x²') e+='²';
+  else if(/^(sin|cos|tan|ln|log|√)$/.test(k)) e+=k+'(';
+  else e+=k;
+  show();
+}
+
+function setTheme(t){
+  document.documentElement.dataset.theme=t;
+  $('theme').textContent=t==='dark'?'نهاري':'ليلي';
+}
+let saved;
+try{saved=localStorage.getItem('theme')}catch{}
+setTheme(saved||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+$('theme').onclick=()=>{
+  const t=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  setTheme(t);
+  try{localStorage.setItem('theme',t)}catch{}
+};
+$('mode').onclick=()=>{
+  const s=$('calc').classList.toggle('scientific');
+  $('mode').textContent=s?'بسيطة':'علمية';
+};
+
+// الرابط يحمل المعادلة: index.html#5+3
+function load(){
+  try{e=decodeURIComponent(location.hash.slice(1))}catch{e=''}
+  if(/sin|cos|tan|ln|log|√|π|\^|²/.test(e) && !$('calc').classList.contains('scientific')) $('mode').click();
+  show();
+}
+addEventListener('hashchange',load);
+$('share').onclick=async()=>{
+  history.replaceState(null,'','#'+encodeURIComponent(e));
+  try{await navigator.clipboard.writeText(location.href);$('share').textContent='تم النسخ'}
+  catch{$('share').textContent='انسخه من المتصفح'}
+  setTimeout(()=>$('share').textContent='نسخ الرابط',2000);
+};
+
+addEventListener('keydown',ev=>{
+  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  if(ev.key==='Enter'&&ev.target.tagName==='BUTTON')return;
+  const k={'*':'×','/':'÷','-':'−',Enter:'=',Backspace:'⌫',Escape:'C'}[ev.key]||ev.key;
+  if(/^[\d.+()^%=×÷−⌫C]$/.test(k)){ev.preventDefault();press(k)}
+});
+load();
+</script>
+</body>
+</html>
